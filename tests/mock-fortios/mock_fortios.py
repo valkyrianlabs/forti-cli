@@ -50,6 +50,16 @@ VERSION = "v7.4.8"
 BUILD = 2795
 # In every configuration backup the mock serves, so tests can prove backups never reach any output.
 BACKUP_MARKER = "mock-backup-content-7d1e"
+# The signature algorithms a CertificateRequest offers once the mock requires a client certificate: the
+# classical ones of OpenSSL 3's default list. OpenSSL 4's default list has 33 entries (it adds ML-DSA,
+# SLH-DSA and SM2), and LibreSSL 3.3, the TLS library of macOS's libcurl, answers a list of more than 32
+# with a decode_error alert, so the handshake would fail before forti could present its certificate.
+CLIENT_AUTH_SIGALGS = ":".join([
+    "ecdsa_secp256r1_sha256", "ecdsa_secp384r1_sha384", "ecdsa_secp521r1_sha512", "ed25519", "ed448",
+    "rsa_pss_pss_sha256", "rsa_pss_pss_sha384", "rsa_pss_pss_sha512",
+    "rsa_pss_rsae_sha256", "rsa_pss_rsae_sha384", "rsa_pss_rsae_sha512",
+    "rsa_pkcs1_sha256", "rsa_pkcs1_sha384", "rsa_pkcs1_sha512",
+])
 
 
 def have_openssl() -> bool:
@@ -352,6 +362,8 @@ class MockFortiOS:
         assert self._context, "start() first"
         self._context.load_verify_locations(str(ca_file))
         self._context.verify_mode = ssl.CERT_REQUIRED
+        if hasattr(self._context, "set_client_sigalgs"):   # Python 3.15+; earlier ones keep OpenSSL's default
+            self._context.set_client_sigalgs(CLIENT_AUTH_SIGALGS)
 
     def stop(self) -> None:
         if self._server:
